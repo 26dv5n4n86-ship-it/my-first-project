@@ -2,6 +2,7 @@
  * Googleドライブ整理アプリ（Google Apps Script）
  *
  * スプレッドシートに書いたルールに沿って、ファイルをフォルダへ振り分けます。
+ * スプレッドシートのメニューからも、スマホ用のページ（ウェブアプリ）からも使えます。
  *
  * 安全のための約束：
  *   - ファイルの削除・ゴミ箱への移動・中身の編集は一切しません。
@@ -56,11 +57,16 @@ const LG = { RUN: 1, TIME: 2, NAME: 3, FROM: 4, TO: 5, RESULT: 6, ID: 7, FROM_ID
 const LG_HEADERS = ['実行番号', '日時', 'ファイル名', '移動前の場所', '移動後の場所', '結果', 'ファイルID', '移動前フォルダID'];
 
 const STATUS_DONE = '移動済み';
+const STATUS_TODO = '未実行';
+const UNDO_PREFIX = '戻す-';
+const RESULT_OK = '成功';
+const RESULT_UNDONE = '成功（元に戻し済み）';
 const TIME_LIMIT_MS = 5 * 60 * 1000; // Apps Scriptの実行上限（6分）より少し手前で止める
 const MAX_SCAN = 5000;               // 1回に調べるファイル数の上限
+const PROP_SS_ID = 'SPREADSHEET_ID';
 
 // =====================================================================
-// メニュー
+// スプレッドシートのメニュー
 // =====================================================================
 
 function onOpen() {
@@ -68,14 +74,77 @@ function onOpen() {
     .createMenu('📁 ドライブ整理')
     .addItem('① 初期設定（最初に1回）', 'setup')
     .addSeparator()
-    .addItem('② プレビュー（移動はしません）', 'preview')
-    .addItem('③ チェックしたファイルを移動', 'executeMoves')
+    .addItem('② プレビュー（移動はしません）', 'menuPreview')
+    .addItem('③ チェックしたファイルを移動', 'menuMove')
     .addSeparator()
-    .addItem('直前の実行を元に戻す', 'undoLastRun')
+    .addItem('直前の実行を元に戻す', 'menuUndo')
     .addSeparator()
-    .addItem('毎日の自動整理をオンにする', 'enableDailyTrigger')
-    .addItem('毎日の自動整理をオフにする', 'disableDailyTrigger')
+    .addItem('毎日の自動整理をオンにする', 'menuAutoOn')
+    .addItem('毎日の自動整理をオフにする', 'menuAutoOff')
+    .addSeparator()
+    .addItem('スマホ用ページのURLを表示', 'menuShowUrl')
     .addToUi();
+}
+
+function menuPreview() {
+  const r = runPreview_();
+  const ss = getSs_();
+  ss.setActiveSheet(ss.getSheetByName(SHEET.PREVIEW));
+  SpreadsheetApp.getUi().alert('プレビュー結果（まだ何も移動していません）',
+    previewMessage_(r) + '\n\n移動したくないファイルは「移動する」のチェックを外してから、\n「③ チェックしたファイルを移動」を押してください。',
+    SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+function menuMove() {
+  const ui = SpreadsheetApp.getUi();
+  const count = countCheckedTargets_();
+  if (count === 0) {
+    ui.alert('移動するファイルがありません。\n（先に「② プレビュー」を実行し、「移動する」にチェックが付いているものが対象です）');
+    return;
+  }
+  const answer = ui.alert('確認',
+    count + '件のファイルを移動します。\n（削除や編集はしません。あとで「直前の実行を元に戻す」もできます）\n\n実行しますか？',
+    ui.ButtonSet.YES_NO);
+  if (answer !== ui.Button.YES) return;
+  ui.alert('移動が終わりました', moveMessage_(runMoves_()), ui.ButtonSet.OK);
+}
+
+function menuUndo() {
+  const ui = SpreadsheetApp.getUi();
+  const info = getUndoInfo_();
+  if (!info) {
+    ui.alert('元に戻せる記録がありません。');
+    return;
+  }
+  const answer = ui.alert('確認',
+    '実行番号「' + info.run + '」で移動した ' + info.count + '件を、元の場所へ戻します。\nよろしいですか？',
+    ui.ButtonSet.YES_NO);
+  if (answer !== ui.Button.YES) return;
+  const r = runUndo_(info.run);
+  ui.alert('元に戻しました', '戻せた：' + r.ok + '件\n戻せなかった：' + r.failed + '件', ui.ButtonSet.OK);
+}
+
+function menuAutoOn() {
+  setAutoOrganize_(true);
+  SpreadsheetApp.getUi().alert('毎日 午前3時ごろ に自動で整理するようにしました。\n移動した記録は「ログ」シートに残ります。');
+}
+
+function menuAutoOff() {
+  setAutoOrganize_(false);
+  SpreadsheetApp.getUi().alert('毎日の自動整理をオフにしました。');
+}
+
+function menuShowUrl() {
+  let url = null;
+  try { url = ScriptApp.getService().getUrl(); } catch (e) { /* まだ公開していない */ }
+  const ui = SpreadsheetApp.getUi();
+  if (url) {
+    ui.alert('スマホ用ページのURL', url + '\n\nこのURLをスマホで開き、ホーム画面に追加してください。', ui.ButtonSet.OK);
+  } else {
+    ui.alert('まだ公開されていません',
+      'Apps Scriptの画面で「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」で公開してください。\n（手順は README を見てください）',
+      ui.ButtonSet.OK);
+  }
 }
 
 // =====================================================================
@@ -84,6 +153,7 @@ function onOpen() {
 
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  PropertiesService.getScriptProperties().setProperty(PROP_SS_ID, ss.getId());
 
   // --- ルールシート ---
   let rules = ss.getSheetByName(SHEET.RULES);
@@ -102,6 +172,7 @@ function setup() {
     rules.getRange(2, 1, examples.length, 5).setValues(examples);
     styleHeader_(rules, 5);
     rules.getRange('A2:A200').insertCheckboxes();
+    rules.getRange(2, 1, examples.length, 1).setValues(examples.map((e) => [e[0]]));
     rules.getRange('B2:B200').setDataValidation(
       SpreadsheetApp.newDataValidation()
         .requireValueInList([COND.NAME, COND.CONTENT, COND.TYPE, COND.EXT], true)
@@ -143,178 +214,192 @@ function setup() {
 }
 
 // =====================================================================
-// ② プレビュー（移動はしない）
+// スマホ用ページ（ウェブアプリ）
 // =====================================================================
 
-function preview() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const result = buildPlan_();
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('ドライブ整理')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+}
 
-  const sheet = ensureSheet_(ss, SHEET.PREVIEW, PV_HEADERS);
-  clearBody_(sheet);
+/** 画面の最初の表示に必要な情報 */
+function api_getState() {
+  return {
+    preview: readPreview_(),
+    log: readLog_(30),
+    undo: getUndoInfo_(),
+    auto: isAutoOrganizeOn_(),
+    rulesCount: getRules_().length,
+    sheetUrl: getSs_().getUrl(),
+  };
+}
 
-  if (result.plan.length > 0) {
-    const rows = result.plan.map((p) => {
-      const row = [];
-      row[PV.CHECK - 1] = true;
-      row[PV.NAME - 1] = p.name;
-      row[PV.TYPE - 1] = p.mime;
-      row[PV.FROM - 1] = p.fromName;
-      row[PV.TO - 1] = p.destPath;
-      row[PV.RULE - 1] = p.ruleLabel;
-      row[PV.STATUS - 1] = '未実行';
-      row[PV.ID - 1] = p.id;
-      row[PV.URL - 1] = p.url;
-      return row;
-    });
-    sheet.getRange(2, 1, rows.length, PV_HEADERS.length).setValues(rows);
-    sheet.getRange(2, PV.CHECK, rows.length, 1).insertCheckboxes();
-    sheet.getRange(2, PV.CHECK, rows.length, 1).setValues(rows.map(() => [true]));
+function api_runPreview() {
+  const r = runPreview_();
+  return { message: previewMessage_(r), state: api_getState() };
+}
+
+/** 画面で選んだ行（rowIndex の配列）だけ移動する */
+function api_move(selectedRows) {
+  const selected = {};
+  (selectedRows || []).forEach((n) => { selected[n] = true; });
+
+  const sheet = getSs_().getSheetByName(SHEET.PREVIEW);
+  if (sheet && sheet.getLastRow() >= 2) {
+    const n = sheet.getLastRow() - 1;
+    const statuses = sheet.getRange(2, PV.STATUS, n, 1).getValues();
+    const checks = statuses.map((s, i) => [s[0] === STATUS_DONE ? false : !!selected[i + 2]]);
+    sheet.getRange(2, PV.CHECK, n, 1).setValues(checks);
   }
-  ss.setActiveSheet(sheet);
+  const r = runMoves_();
+  return { message: moveMessage_(r), state: api_getState() };
+}
 
-  let msg = '移動の候補：' + result.plan.length + '件\n' +
-    'どのルールにも当てはまらない：' + result.unmatched + '件（そのままにします）\n' +
-    '調べたファイル：' + result.scanned + '件';
-  if (result.truncated) msg += '\n\n※ファイルが多いため途中までしか調べていません。移動したあと、もう一度プレビューしてください。';
-  msg += '\n\n移動したくないファイルは「移動する」のチェックを外してから、\n「③ チェックしたファイルを移動」を押してください。';
-  SpreadsheetApp.getUi().alert('プレビュー結果（まだ何も移動していません）', msg, SpreadsheetApp.getUi().ButtonSet.OK);
+function api_undo(expectedRun) {
+  const r = runUndo_(expectedRun);
+  return {
+    message: '戻せた：' + r.ok + '件\n戻せなかった：' + r.failed + '件',
+    state: api_getState(),
+  };
+}
+
+function api_setAuto(on) {
+  setAutoOrganize_(!!on);
+  return api_getState();
 }
 
 // =====================================================================
-// ③ チェックしたファイルを移動
+// 処理の本体（メニューとスマホ用ページの両方から使う）
 // =====================================================================
 
-function executeMoves() {
-  const ui = SpreadsheetApp.getUi();
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(SHEET.PREVIEW);
-  if (!sheet || sheet.getLastRow() < 2) {
-    ui.alert('先に「② プレビュー」を実行してください。');
-    return;
-  }
+/** プレビューを作って「プレビュー」シートに書き出す（ファイルは動かさない） */
+function runPreview_() {
+  return withLock_(() => {
+    const ss = getSs_();
+    const result = buildPlan_();
+    const sheet = ensureSheet_(ss, SHEET.PREVIEW, PV_HEADERS);
+    clearBody_(sheet);
 
-  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, PV_HEADERS.length).getValues();
-  const targets = [];
-  data.forEach((row, i) => {
-    if (row[PV.CHECK - 1] === true && row[PV.STATUS - 1] !== STATUS_DONE && row[PV.ID - 1]) {
-      targets.push({ rowIndex: i + 2, id: row[PV.ID - 1], name: row[PV.NAME - 1], destPath: row[PV.TO - 1] });
+    if (result.plan.length > 0) {
+      const rows = result.plan.map((p) => {
+        const row = [];
+        row[PV.CHECK - 1] = true;
+        row[PV.NAME - 1] = p.name;
+        row[PV.TYPE - 1] = p.mime;
+        row[PV.FROM - 1] = p.fromName;
+        row[PV.TO - 1] = p.destPath;
+        row[PV.RULE - 1] = p.ruleLabel;
+        row[PV.STATUS - 1] = STATUS_TODO;
+        row[PV.ID - 1] = p.id;
+        row[PV.URL - 1] = p.url;
+        return row;
+      });
+      sheet.getRange(2, 1, rows.length, PV_HEADERS.length).setValues(rows);
+      sheet.getRange(2, PV.CHECK, rows.length, 1).insertCheckboxes();
+      sheet.getRange(2, PV.CHECK, rows.length, 1).setValues(rows.map(() => [true]));
     }
+    return { count: result.plan.length, unmatched: result.unmatched, scanned: result.scanned, truncated: result.truncated };
   });
-  if (targets.length === 0) {
-    ui.alert('移動するファイルがありません（チェックが付いていて、まだ移動していないものが対象です）。');
-    return;
-  }
-
-  const answer = ui.alert('確認',
-    targets.length + '件のファイルを移動します。\n（削除や編集はしません。あとで「直前の実行を元に戻す」もできます）\n\n実行しますか？',
-    ui.ButtonSet.YES_NO);
-  if (answer !== ui.Button.YES) return;
-
-  const settings = getSettings_();
-  const summary = moveFiles_(targets, settings, (t, status) => {
-    sheet.getRange(t.rowIndex, PV.STATUS).setValue(status);
-  });
-
-  let msg = '移動できた：' + summary.ok + '件\n移動できなかった：' + summary.failed + '件';
-  if (summary.remaining > 0) {
-    msg += '\nまだ残っている：' + summary.remaining + '件\n\n時間や件数の上限で止めました。もう一度「③」を押すと続きから移動します。';
-  }
-  if (summary.failed > 0) msg += '\n\n移動できなかった理由は「プレビュー」シートの「状態」列に出ています。';
-  ui.alert('移動が終わりました', msg, ui.ButtonSet.OK);
 }
 
-// =====================================================================
-// 元に戻す
-// =====================================================================
+/** 「プレビュー」シートでチェックの付いた行を移動する */
+function runMoves_() {
+  return withLock_(() => {
+    const sheet = getSs_().getSheetByName(SHEET.PREVIEW);
+    const targets = [];
+    if (sheet && sheet.getLastRow() >= 2) {
+      const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, PV_HEADERS.length).getValues();
+      data.forEach((row, i) => {
+        if (row[PV.CHECK - 1] === true && row[PV.STATUS - 1] !== STATUS_DONE && row[PV.ID - 1]) {
+          targets.push({ rowIndex: i + 2, id: row[PV.ID - 1], name: row[PV.NAME - 1], destPath: row[PV.TO - 1] });
+        }
+      });
+    }
+    if (targets.length === 0) return { ok: 0, failed: 0, remaining: 0, none: true };
+    return moveFiles_(targets, getSettings_(), (t, status) => {
+      sheet.getRange(t.rowIndex, PV.STATUS).setValue(status);
+      if (status === STATUS_DONE) sheet.getRange(t.rowIndex, PV.CHECK).setValue(false);
+    });
+  });
+}
 
-function undoLastRun() {
-  const ui = SpreadsheetApp.getUi();
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const log = ss.getSheetByName(SHEET.LOG);
-  if (!log || log.getLastRow() < 2) {
-    ui.alert('元に戻せる記録がありません。');
-    return;
-  }
+/** 一番新しい移動の実行を探す（元に戻す対象） */
+function getUndoInfo_() {
+  const log = getSs_().getSheetByName(SHEET.LOG);
+  if (!log || log.getLastRow() < 2) return null;
   const data = log.getRange(2, 1, log.getLastRow() - 1, LG_HEADERS.length).getValues();
-
-  // 一番新しい「移動」の実行番号を探す（「元に戻す」の記録は除く）
   let lastRun = null;
   for (let i = data.length - 1; i >= 0; i--) {
     const run = String(data[i][LG.RUN - 1]);
-    if (run && run.indexOf('戻す-') !== 0 && data[i][LG.RESULT - 1] === '成功') { lastRun = run; break; }
+    if (run && run.indexOf(UNDO_PREFIX) !== 0 && data[i][LG.RESULT - 1] === RESULT_OK) { lastRun = run; break; }
   }
-  if (!lastRun) {
-    ui.alert('元に戻せる記録がありません。');
-    return;
-  }
-  const rows = data.filter((r) => String(r[LG.RUN - 1]) === lastRun && r[LG.RESULT - 1] === '成功');
+  if (!lastRun) return null;
+  const count = data.filter((r) => String(r[LG.RUN - 1]) === lastRun && r[LG.RESULT - 1] === RESULT_OK).length;
+  return { run: lastRun, count: count };
+}
 
-  const answer = ui.alert('確認',
-    '実行番号「' + lastRun + '」で移動した ' + rows.length + '件を、元の場所へ戻します。\nよろしいですか？',
-    ui.ButtonSet.YES_NO);
-  if (answer !== ui.Button.YES) return;
-
-  const undoRun = '戻す-' + lastRun;
-  const start = Date.now();
-  let ok = 0, failed = 0;
-  const logRows = [];
-  for (const r of rows) {
-    if (Date.now() - start > TIME_LIMIT_MS) break;
-    let result;
-    try {
-      const file = DriveApp.getFileById(r[LG.ID - 1]);
-      const back = DriveApp.getFolderById(r[LG.FROM_ID - 1]);
-      file.moveTo(back);
-      result = '成功';
-      ok++;
-    } catch (e) {
-      result = 'エラー：' + e.message;
-      failed++;
+/** 指定した実行で移動したファイルを、元のフォルダへ戻す */
+function runUndo_(expectedRun) {
+  return withLock_(() => {
+    const info = getUndoInfo_();
+    if (!info || (expectedRun && info.run !== expectedRun)) {
+      throw new Error('元に戻す対象が変わりました。画面を更新してから、もう一度お試しください。');
     }
-    logRows.push([undoRun, new Date(), r[LG.NAME - 1], r[LG.TO - 1], r[LG.FROM - 1], result, r[LG.ID - 1], '']);
-  }
-  appendLog_(logRows);
+    const log = getSs_().getSheetByName(SHEET.LOG);
+    const data = log.getRange(2, 1, log.getLastRow() - 1, LG_HEADERS.length).getValues();
+    const undoRun = UNDO_PREFIX + info.run;
+    const start = Date.now();
+    let ok = 0, failed = 0;
+    const logRows = [];
 
-  // 戻した実行は、次回の「元に戻す」の対象から外す
-  data.forEach((r, i) => {
-    if (String(r[LG.RUN - 1]) === lastRun && r[LG.RESULT - 1] === '成功') {
-      log.getRange(i + 2, LG.RESULT).setValue('成功（元に戻し済み）');
+    for (let i = 0; i < data.length; i++) {
+      const r = data[i];
+      if (String(r[LG.RUN - 1]) !== info.run || r[LG.RESULT - 1] !== RESULT_OK) continue;
+      if (Date.now() - start > TIME_LIMIT_MS) break;
+      let result;
+      try {
+        const file = DriveApp.getFileById(r[LG.ID - 1]);
+        file.moveTo(DriveApp.getFolderById(r[LG.FROM_ID - 1]));
+        result = RESULT_OK;
+        ok++;
+        log.getRange(i + 2, LG.RESULT).setValue(RESULT_UNDONE);
+      } catch (e) {
+        result = 'エラー：' + e.message;
+        failed++;
+      }
+      logRows.push([undoRun, new Date(), r[LG.NAME - 1], r[LG.TO - 1], r[LG.FROM - 1], result, r[LG.ID - 1], '']);
     }
+    appendLog_(logRows);
+    return { ok: ok, failed: failed };
   });
-
-  ui.alert('元に戻しました', '戻せた：' + ok + '件\n戻せなかった：' + failed + '件', ui.ButtonSet.OK);
 }
 
 // =====================================================================
 // 毎日の自動整理（プレビューを省いて、ルールに合うものをそのまま移動）
 // =====================================================================
 
-function enableDailyTrigger() {
-  disableDailyTrigger_(true);
-  ScriptApp.newTrigger('autoOrganize').timeBased().everyDays(1).atHour(3).create();
-  SpreadsheetApp.getUi().alert('毎日 午前3時ごろ に自動で整理するようにしました。\n移動した記録は「ログ」シートに残ります。');
-}
-
-function disableDailyTrigger() {
-  disableDailyTrigger_(false);
-}
-
-function disableDailyTrigger_(silent) {
+function setAutoOrganize_(on) {
   ScriptApp.getProjectTriggers()
     .filter((t) => t.getHandlerFunction() === 'autoOrganize')
     .forEach((t) => ScriptApp.deleteTrigger(t));
-  if (!silent) SpreadsheetApp.getUi().alert('毎日の自動整理をオフにしました。');
+  if (on) ScriptApp.newTrigger('autoOrganize').timeBased().everyDays(1).atHour(3).create();
+}
+
+function isAutoOrganizeOn_() {
+  return ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'autoOrganize');
 }
 
 function autoOrganize() {
-  const result = buildPlan_();
-  const targets = result.plan.map((p) => ({ id: p.id, name: p.name, destPath: p.destPath }));
-  if (targets.length > 0) moveFiles_(targets, getSettings_(), null);
+  withLock_(() => {
+    const result = buildPlan_();
+    const targets = result.plan.map((p) => ({ id: p.id, name: p.name, destPath: p.destPath }));
+    if (targets.length > 0) moveFiles_(targets, getSettings_(), null);
+  });
 }
 
 // =====================================================================
-// 中身の処理
+// 整理の計画と移動
 // =====================================================================
 
 /** ルールに沿って「どのファイルをどこへ移すか」の計画を作る（何も変更しない） */
@@ -324,7 +409,7 @@ function buildPlan_() {
   if (rules.length === 0) throw new Error('「ルール」シートに有効なルールがありません。');
 
   const start = Date.now();
-  const selfId = SpreadsheetApp.getActiveSpreadsheet().getId();
+  const selfId = getSs_().getId();
 
   // 調べるファイルを集める
   const files = [];
@@ -392,7 +477,7 @@ function moveFiles_(targets, settings, onStatus) {
   for (const t of targets) {
     if (processed >= settings.maxMoves || Date.now() - start > TIME_LIMIT_MS) break;
     processed++;
-    let status, fromName = '', fromId = '', toName = t.destPath;
+    let status, fromName = '', fromId = '';
     try {
       const file = DriveApp.getFileById(t.id);
       const parents = file.getParents();
@@ -402,18 +487,16 @@ function moveFiles_(targets, settings, onStatus) {
         fromId = p.getId();
       }
       const dest = resolveFolderPath_(settings.destRoot, t.destPath, true, folderCache);
-      if (dest.getId() === fromId) {
-        status = STATUS_DONE;
-      } else {
+      if (dest.getId() !== fromId) {
         file.moveTo(dest); // 置き場所を変えるだけ（削除・編集はしない）
-        status = STATUS_DONE;
         ok++;
-        logRows.push([runId, new Date(), t.name, fromName, toName, '成功', t.id, fromId]);
+        logRows.push([runId, new Date(), t.name, fromName, t.destPath, RESULT_OK, t.id, fromId]);
       }
+      status = STATUS_DONE;
     } catch (e) {
       status = 'エラー：' + e.message;
       failed++;
-      logRows.push([runId, new Date(), t.name, fromName, toName, status, t.id, fromId]);
+      logRows.push([runId, new Date(), t.name, fromName, t.destPath, status, t.id, fromId]);
     }
     if (onStatus) onStatus(t, status);
   }
@@ -471,8 +554,18 @@ function resolveFolderPath_(root, path, create, cache) {
 // シートの読み書き
 // =====================================================================
 
+/** このアプリのスプレッドシート（メニューからでも、スマホ用ページからでも同じものを返す） */
+function getSs_() {
+  let active = null;
+  try { active = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { /* スマホ用ページから呼ばれたとき */ }
+  if (active) return active;
+  const id = PropertiesService.getScriptProperties().getProperty(PROP_SS_ID);
+  if (!id) throw new Error('スプレッドシートで「① 初期設定」を先に実行してください。');
+  return SpreadsheetApp.openById(id);
+}
+
 function getRules_() {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET.RULES);
+  const sheet = getSs_().getSheetByName(SHEET.RULES);
   if (!sheet) throw new Error('「ルール」シートがありません。先に「① 初期設定」を実行してください。');
   if (sheet.getLastRow() < 2) return [];
   const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues();
@@ -486,7 +579,7 @@ function getRules_() {
 }
 
 function getSettings_() {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET.SETTINGS);
+  const sheet = getSs_().getSheetByName(SHEET.SETTINGS);
   if (!sheet) throw new Error('「設定」シートがありません。先に「① 初期設定」を実行してください。');
   const v = sheet.getRange('B2:B5').getValues().map((r) => r[0]);
   const source = v[0] ? DriveApp.getFolderById(extractId_(v[0])) : DriveApp.getRootFolder();
@@ -498,6 +591,79 @@ function getSettings_() {
     destRoot: destRoot,
     maxMoves: max > 0 ? max : 300,
   };
+}
+
+/** 「プレビュー」シートの中身を、画面に出す形で返す */
+function readPreview_() {
+  const sheet = getSs_().getSheetByName(SHEET.PREVIEW);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, PV_HEADERS.length).getValues();
+  return data
+    .map((r, i) => ({
+      row: i + 2,
+      checked: r[PV.CHECK - 1] === true,
+      name: String(r[PV.NAME - 1]),
+      type: String(r[PV.TYPE - 1]),
+      from: String(r[PV.FROM - 1]),
+      to: String(r[PV.TO - 1]),
+      status: String(r[PV.STATUS - 1]),
+      url: String(r[PV.URL - 1]),
+    }))
+    .filter((p) => p.name);
+}
+
+/** 「ログ」シートの新しい順 limit 件 */
+function readLog_(limit) {
+  const sheet = getSs_().getSheetByName(SHEET.LOG);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const n = sheet.getLastRow() - 1;
+  const take = Math.min(n, limit);
+  const data = sheet.getRange(n - take + 2, 1, take, LG_HEADERS.length).getValues();
+  const tz = Session.getScriptTimeZone();
+  return data.reverse().map((r) => ({
+    run: String(r[LG.RUN - 1]),
+    time: r[LG.TIME - 1] instanceof Date ? Utilities.formatDate(r[LG.TIME - 1], tz, 'M/d HH:mm') : String(r[LG.TIME - 1]),
+    name: String(r[LG.NAME - 1]),
+    from: String(r[LG.FROM - 1]),
+    to: String(r[LG.TO - 1]),
+    result: String(r[LG.RESULT - 1]),
+  }));
+}
+
+function countCheckedTargets_() {
+  const sheet = getSs_().getSheetByName(SHEET.PREVIEW);
+  if (!sheet || sheet.getLastRow() < 2) return 0;
+  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, PV_HEADERS.length).getValues();
+  return data.filter((r) => r[PV.CHECK - 1] === true && r[PV.STATUS - 1] !== STATUS_DONE && r[PV.ID - 1]).length;
+}
+
+function previewMessage_(r) {
+  let msg = '移動の候補：' + r.count + '件\n' +
+    'どのルールにも当てはまらない：' + r.unmatched + '件（そのままにします）\n' +
+    '調べたファイル：' + r.scanned + '件';
+  if (r.truncated) msg += '\n\n※ファイルが多いため途中までしか調べていません。移動したあと、もう一度プレビューしてください。';
+  return msg;
+}
+
+function moveMessage_(r) {
+  if (r.none) return '移動するファイルがありません。';
+  let msg = '移動できた：' + r.ok + '件\n移動できなかった：' + r.failed + '件';
+  if (r.remaining > 0) {
+    msg += '\nまだ残っている：' + r.remaining + '件\n\n時間や件数の上限で止めました。もう一度「移動」を押すと続きから移動します。';
+  }
+  if (r.failed > 0) msg += '\n\n移動できなかった理由は「状態」に出ています。';
+  return msg;
+}
+
+/** 同時に2回動かないようにする（ボタンの押し間違い・自動整理との重なり対策） */
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10 * 1000)) throw new Error('別の整理が動いています。少し待ってから、もう一度お試しください。');
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /** フォルダのURLまたはIDからIDを取り出す */
@@ -517,7 +683,7 @@ function describeMime_(mime) {
 
 function appendLog_(rows) {
   if (rows.length === 0) return;
-  const sheet = ensureSheet_(SpreadsheetApp.getActiveSpreadsheet(), SHEET.LOG, LG_HEADERS);
+  const sheet = ensureSheet_(getSs_(), SHEET.LOG, LG_HEADERS);
   sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, LG_HEADERS.length).setValues(rows);
 }
 

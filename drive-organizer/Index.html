@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<base target="_top">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1f2328; --sub: #5f6670;
+    --line: #e3e6ea; --accent: #1a73e8; --accent-text: #ffffff;
+    --ok: #1e8e3e; --ok-bg: #e6f4ea; --err: #c5221f; --err-bg: #fce8e6;
+    --warn-bg: #fef7e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171a; --card: #1f2226; --text: #e8eaed; --sub: #a0a6ad;
+      --line: #33373c; --accent: #8ab4f8; --accent-text: #0b1a33;
+      --ok: #81c995; --ok-bg: #1f3326; --err: #f28b82; --err-bg: #3c1f1e;
+      --warn-bg: #3a3320;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    font-size: 16px; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg);
+    padding: calc(12px + env(safe-area-inset-top)) 16px 0; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--sub); font-size: 13px; }
+  .tabs { display: flex; gap: 4px; margin-top: 12px; border-bottom: 1px solid var(--line); }
+  .tab { flex: 1; padding: 10px 0; text-align: center; background: none; border: 0;
+    border-bottom: 3px solid transparent; color: var(--sub); font-size: 15px; font-weight: 600; }
+  .tab.on { color: var(--accent); border-bottom-color: var(--accent); }
+  main { padding: 16px 16px 120px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  button.primary, button.secondary { width: 100%; min-height: 48px; border-radius: 10px; font-size: 16px; font-weight: 600; }
+  button.primary { background: var(--accent); color: var(--accent-text); border: 0; }
+  button.secondary { background: var(--card); color: var(--accent); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin: 16px 0 8px; }
+  .link { background: none; border: 0; color: var(--accent); font-size: 14px; padding: 6px 0; }
+  .item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item input { width: 24px; height: 24px; margin-top: 2px; flex: none; accent-color: var(--accent); }
+  .item .body { min-width: 0; flex: 1; }
+  .name { font-weight: 600; word-break: break-all; }
+  .name a { color: inherit; text-decoration: none; }
+  .meta { color: var(--sub); font-size: 13px; word-break: break-all; }
+  .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; margin-top: 4px; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.err { background: var(--err-bg); color: var(--err); }
+  .empty { text-align: center; color: var(--sub); padding: 24px 8px; }
+  .note { background: var(--warn-bg); border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+  .bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--bg);
+    border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .switch { position: relative; width: 52px; height: 30px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: var(--line); border-radius: 99px; transition: .2s; }
+  .switch span::after { content: ""; position: absolute; width: 24px; height: 24px; left: 3px; top: 3px;
+    background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(22px); }
+  .overlay { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.45);
+    display: none; align-items: center; justify-content: center; padding: 16px; }
+  .overlay.on { display: flex; }
+  .dialog { background: var(--card); border-radius: 14px; padding: 20px; width: 100%; max-width: 420px; }
+  .dialog h2 { font-size: 18px; margin: 0 0 8px; }
+  .dialog p { white-space: pre-wrap; margin: 0 0 16px; }
+  .dialog .btns { display: flex; gap: 8px; }
+  .spinner { width: 36px; height: 36px; border: 4px solid var(--line); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📁 ドライブ整理</h1>
+  <div class="sub" id="summary">読み込み中…</div>
+  <div class="tabs">
+    <button class="tab on" data-tab="preview">移動の候補</button>
+    <button class="tab" data-tab="log">記録・元に戻す</button>
+  </div>
+</header>
+
+<main>
+  <!-- 移動の候補 -->
+  <section id="tab-preview">
+    <div class="note">ファイルの削除や編集はしません。置き場所を変えるだけです。</div>
+    <button class="secondary" id="btn-preview">🔍 プレビューを作る（移動はしません）</button>
+    <div class="toolbar hidden" id="toolbar">
+      <span class="sub" id="count-label"></span>
+      <span>
+        <button class="link" id="btn-all">すべて選ぶ</button> ・
+        <button class="link" id="btn-none">すべて外す</button>
+      </span>
+    </div>
+    <div class="card" id="list"><div class="empty">「プレビューを作る」を押すと、<br>移動の候補がここに出ます。</div></div>
+  </section>
+
+  <!-- 記録・元に戻す -->
+  <section id="tab-log" class="hidden">
+    <div class="card hidden" id="undo-card">
+      <div class="name">直前の移動を元に戻す</div>
+      <div class="meta" id="undo-text"></div>
+      <div style="height:10px"></div>
+      <button class="secondary" id="btn-undo">↩︎ 元の場所に戻す</button>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div>
+          <div class="name">毎日の自動整理</div>
+          <div class="meta">毎日 午前3時ごろ、プレビューを省いてルールどおりに移動します</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="auto"><span></span></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="name">ルールを変える</div>
+      <div class="meta">ルールはスプレッドシートの「ルール」シートで書き換えます。</div>
+      <div style="height:10px"></div>
+      <button class="secondary" id="btn-sheet">スプレッドシートを開く</button>
+    </div>
+    <div class="sub" style="margin:16px 0 8px">最近の記録</div>
+    <div class="card" id="log"><div class="empty">まだ記録はありません。</div></div>
+  </section>
+</main>
+
+<div class="bottom" id="bottom">
+  <button class="primary" id="btn-move" disabled>移動する</button>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="dialog">
+    <div class="spinner hidden" id="dlg-spin"></div>
+    <h2 id="dlg-title"></h2>
+    <p id="dlg-text"></p>
+    <div class="btns" id="dlg-btns"></div>
+  </div>
+</div>
+
+<script>
+  let state = null;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- ダイアログ ----------
+  function dialog(title, text, buttons, spinning) {
+    $('dlg-title').textContent = title;
+    $('dlg-text').textContent = text || '';
+    $('dlg-spin').classList.toggle('hidden', !spinning);
+    const box = $('dlg-btns');
+    box.innerHTML = '';
+    (buttons || []).forEach((b) => {
+      const el = document.createElement('button');
+      el.className = b.primary ? 'primary' : 'secondary';
+      el.textContent = b.label;
+      el.onclick = () => { closeDialog(); if (b.onClick) b.onClick(); };
+      box.appendChild(el);
+    });
+    $('overlay').classList.add('on');
+  }
+  function closeDialog() { $('overlay').classList.remove('on'); }
+  const info = (title, text) => dialog(title, text, [{ label: 'OK', primary: true }]);
+  const confirmBox = (title, text, okLabel, onOk) =>
+    dialog(title, text, [{ label: 'やめる' }, { label: okLabel, primary: true, onClick: onOk }]);
+  const busy = (title, text) => dialog(title, text || 'しばらくお待ちください（1分ほどかかることがあります）', [], true);
+
+  // ---------- サーバー呼び出し ----------
+  function call(fn, args, onOk) {
+    google.script.run
+      .withSuccessHandler(onOk)
+      .withFailureHandler((e) => info('うまくいきませんでした', (e && e.message) || String(e)))
+      [fn].apply(null, args || []);
+  }
+
+  // ---------- 表示 ----------
+  function render() {
+    const p = state.preview;
+    const todo = p.filter((x) => x.status !== '移動済み');
+    $('summary').textContent = 'ルール ' + state.rulesCount + '件 ・ 自動整理 ' + (state.auto ? 'オン' : 'オフ');
+    $('auto').checked = state.auto;
+
+    // 移動の候補
+    const list = $('list');
+    if (p.length === 0) {
+      list.innerHTML = '<div class="empty">移動の候補はありません。<br>「プレビューを作る」を押してください。</div>';
+    } else {
+      list.innerHTML = p.map((x) => {
+        const done = x.status === '移動済み';
+        const err = x.status.indexOf('エラー') === 0;
+        const badge = done ? '<span class="badge ok">移動済み</span>' : err ? '<span class="badge err">' + esc(x.status) + '</span>' : '';
+        return '<label class="item">' +
+          '<input type="checkbox" data-row="' + x.row + '"' + (x.checked && !done ? ' checked' : '') + (done ? ' disabled' : '') + '>' +
+          '<div class="body">' +
+            '<div class="name">' + (x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a>' : esc(x.name)) + '</div>' +
+            '<div class="meta">' + esc(x.from) + ' → <b>' + esc(x.to) + '</b>' + (x.type ? ' ・ ' + esc(x.type) : '') + '</div>' +
+            badge +
+          '</div></label>';
+      }).join('');
+    }
+    $('toolbar').classList.toggle('hidden', todo.length === 0);
+    $('count-label').textContent = '候補 ' + todo.length + '件';
+    updateMoveButton();
+
+    // 元に戻す
+    $('undo-card').classList.toggle('hidden', !state.undo);
+    if (state.undo) $('undo-text').textContent = '実行番号 ' + state.undo.run + ' で移動した ' + state.undo.count + '件を、元のフォルダに戻します。';
+
+    // 記録
+    const log = $('log');
+    if (state.log.length === 0) {
+      log.innerHTML = '<div class="empty">まだ記録はありません。</div>';
+    } else {
+      log.innerHTML = state.log.map((l) => {
+        const ok = l.result.indexOf('成功') === 0;
+        const undo = l.run.indexOf('戻す-') === 0;
+        return '<div class="item"><div class="body">' +
+          '<div class="name">' + esc(l.name) + '</div>' +
+          '<div class="meta">' + esc(l.time) + ' ・ ' + esc(l.from) + ' → ' + esc(l.to) + (undo ? '（元に戻す）' : '') + '</div>' +
+          '<span class="badge ' + (ok ? 'ok' : 'err') + '">' + esc(l.result) + '</span>' +
+          '</div></div>';
+      }).join('');
+    }
+  }
+
+  function selectedRows() {
+    return Array.from(document.querySelectorAll('#list input[type=checkbox]:checked:not(:disabled)'))
+      .map((el) => Number(el.dataset.row));
+  }
+  function updateMoveButton() {
+    const n = selectedRows().length;
+    const btn = $('btn-move');
+    btn.disabled = n === 0;
+    btn.textContent = n === 0 ? '移動するファイルを選んでください' : '選んだ ' + n + '件を移動する';
+  }
+
+  // ---------- 操作 ----------
+  $('btn-preview').onclick = () => {
+    busy('ドライブを調べています');
+    call('api_runPreview', [], (r) => { state = r.state; render(); info('プレビューができました（まだ何も移動していません）', r.message); });
+  };
+
+  $('btn-move').onclick = () => {
+    const rows = selectedRows();
+    confirmBox('確認', rows.length + '件のファイルを移動します。\n削除や編集はしません。あとで元に戻すこともできます。', '移動する', () => {
+      busy('移動しています');
+      call('api_move', [rows], (r) => { state = r.state; render(); info('移動が終わりました', r.message); });
+    });
+  };
+
+  $('btn-undo').onclick = () => {
+    const u = state.undo;
+    confirmBox('確認', u.count + '件のファイルを、移動する前の場所に戻します。', '元に戻す', () => {
+      busy('元に戻しています');
+      call('api_undo', [u.run], (r) => { state = r.state; render(); info('元に戻しました', r.message); });
+    });
+  };
+
+  $('auto').onchange = (e) => {
+    const on = e.target.checked;
+    e.target.checked = !on; // 確認が済むまで見た目は戻しておく
+    const go = () => { busy('設定しています'); call('api_setAuto', [on], (s) => { state = s; render(); closeDialog(); }); };
+    if (on) {
+      confirmBox('毎日の自動整理をオンにしますか？', '毎日 午前3時ごろ、プレビューを省いて、ルールに合うファイルをそのまま移動します。\n記録は残り、元に戻すこともできます。', 'オンにする', go);
+    } else {
+      go();
+    }
+  };
+
+  $('btn-all').onclick = () => { document.querySelectorAll('#list input:not(:disabled)').forEach((el) => { el.checked = true; }); updateMoveButton(); };
+  $('btn-none').onclick = () => { document.querySelectorAll('#list input:not(:disabled)').forEach((el) => { el.checked = false; }); updateMoveButton(); };
+  $('list').addEventListener('change', updateMoveButton);
+  $('btn-sheet').onclick = () => { if (state) window.open(state.sheetUrl, '_blank'); };
+
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.onclick = () => {
+      document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
+      const tab = t.dataset.tab;
+      $('tab-preview').classList.toggle('hidden', tab !== 'preview');
+      $('tab-log').classList.toggle('hidden', tab !== 'log');
+      $('bottom').classList.toggle('hidden', tab !== 'preview');
+    };
+  });
+
+  // ---------- 最初の読み込み ----------
+  busy('読み込み中');
+  call('api_getState', [], (s) => { state = s; render(); closeDialog(); });
+</script>
+</body>
+</html>
