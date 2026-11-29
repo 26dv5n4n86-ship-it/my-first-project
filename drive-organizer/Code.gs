@@ -533,10 +533,10 @@ function moveFiles_(targets, settings, onStatus) {
 
 /** ルールにファイルが当てはまるか */
 function matches_(rule, file) {
-  const name = file.getName().toLowerCase();
+  const name = normalize_(file.getName());
   switch (rule.type) {
     case COND.NAME:
-      return rule.keywords.some((k) => name.indexOf(k.toLowerCase()) !== -1);
+      return rule.keywords.some((k) => name.indexOf(normalize_(k)) !== -1);
     case COND.CONTENT:
       return !!rule.contentIds[file.getId()];
     case COND.TYPE: {
@@ -550,11 +550,21 @@ function matches_(rule, file) {
       const dot = name.lastIndexOf('.');
       if (dot === -1) return false;
       const ext = name.substring(dot + 1);
-      return rule.keywords.some((k) => k.toLowerCase().replace(/^\./, '') === ext);
+      return rule.keywords.some((k) => normalize_(k).replace(/^\./, '') === ext);
     }
     default:
       return false;
   }
+}
+
+/**
+ * 比べる前に文字の形をそろえる。
+ * - Macで付けた名前は「ゾ」が「ソ＋゛」に分かれていることがあるので、1文字にまとめる
+ * - 全角／半角（Ａ と A、ｱ と ア など）をそろえる
+ * - 英字の大文字・小文字をそろえる
+ */
+function normalize_(s) {
+  return String(s).normalize('NFKC').toLowerCase();
 }
 
 /** 「経理/請求書」のようなパスからフォルダを探す。create=true なら無いフォルダを作る */
