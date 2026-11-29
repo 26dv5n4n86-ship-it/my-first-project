@@ -284,8 +284,16 @@
   });
 
   // ---------- 最初の読み込み ----------
-  busy('読み込み中');
-  call('api_getState', [], (s) => { state = s; render(); closeDialog(); });
+  if (typeof google === 'undefined' || !google.script || !google.script.run) {
+    // Apps Scriptで公開したURL以外（ファイルを直接開いたときなど）では動かない
+    $('summary').textContent = 'このページはここでは動きません';
+    dialog('このファイルは直接開けません',
+      'このファイルは、Apps Scriptの「Index.html」に貼り付けて使います。\n\nスマホで使うときは、Apps Scriptで「デプロイ」→「ウェブアプリ」として公開したときに出るURL（https://script.google.com/macros/s/… で始まるもの）を開いてください。',
+      []);
+  } else {
+    busy('読み込み中');
+    call('api_getState', [], (s) => { state = s; render(); closeDialog(); });
+  }
 </script>
 </body>
 </html>
