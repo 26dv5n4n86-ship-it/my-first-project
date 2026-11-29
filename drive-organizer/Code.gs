@@ -17,6 +17,7 @@ const SHEET = {
   SETTINGS: '設定',
   PREVIEW: 'プレビュー',
   LOG: 'ログ',
+  UNMATCHED: 'ルール外',
 };
 
 // ===== 条件の種類 =====
@@ -56,6 +57,10 @@ const PV_HEADERS = ['移動する', 'ファイル名', 'ファイルの種類', 
 const LG = { RUN: 1, TIME: 2, NAME: 3, FROM: 4, TO: 5, RESULT: 6, ID: 7, FROM_ID: 8 };
 const LG_HEADERS = ['実行番号', '日時', 'ファイル名', '移動前の場所', '移動後の場所', '結果', 'ファイルID', '移動前フォルダID'];
 
+// ルール外シート（どのルールにも当てはまらなかったファイル）の列
+const UM_HEADERS = ['ファイル名', 'ファイルの種類', '場所', 'リンク'];
+const MAX_UNMATCHED_LIST = 500; // 一覧に書き出す上限
+
 const STATUS_DONE = '移動済み';
 const STATUS_TODO = '未実行';
 const UNDO_PREFIX = '戻す-';
@@ -91,7 +96,7 @@ function menuPreview() {
   const ss = getSs_();
   ss.setActiveSheet(ss.getSheetByName(SHEET.PREVIEW));
   SpreadsheetApp.getUi().alert('プレビュー結果（まだ何も移動していません）',
-    previewMessage_(r) + '\n\n移動したくないファイルは「移動する」のチェックを外してから、\n「③ チェックしたファイルを移動」を押してください。',
+    previewMessage_(r) + (r.unmatched > 0 ? '\n\nルールに当てはまらなかったファイルは「ルール外」シートで確認できます。' : '') + '\n\n移動したくないファイルは「移動する」のチェックを外してから、\n「③ チェックしたファイルを移動」を押してください。',
     SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
@@ -205,6 +210,7 @@ function setup() {
   // --- プレビュー・ログシート ---
   ensureSheet_(ss, SHEET.PREVIEW, PV_HEADERS);
   ensureSheet_(ss, SHEET.LOG, LG_HEADERS);
+  ensureSheet_(ss, SHEET.UNMATCHED, UM_HEADERS);
 
   ss.setActiveSheet(rules);
   SpreadsheetApp.getUi().alert(
@@ -227,6 +233,7 @@ function doGet() {
 function api_getState() {
   return {
     preview: readPreview_(),
+    unmatched: readUnmatched_(),
     log: readLog_(30),
     undo: getUndoInfo_(),
     auto: isAutoOrganizeOn_(),
@@ -298,6 +305,14 @@ function runPreview_() {
       sheet.getRange(2, 1, rows.length, PV_HEADERS.length).setValues(rows);
       sheet.getRange(2, PV.CHECK, rows.length, 1).insertCheckboxes();
       sheet.getRange(2, PV.CHECK, rows.length, 1).setValues(rows.map(() => [true]));
+    }
+
+    // どのルールにも当てはまらなかったファイルを「ルール外」シートへ
+    const um = ensureSheet_(ss, SHEET.UNMATCHED, UM_HEADERS);
+    clearBody_(um);
+    if (result.unmatchedList.length > 0) {
+      um.getRange(2, 1, result.unmatchedList.length, UM_HEADERS.length)
+        .setValues(result.unmatchedList.map((u) => [u.name, u.mime, u.fromName, u.url]));
     }
     return { count: result.plan.length, unmatched: result.unmatched, scanned: result.scanned, truncated: result.truncated };
   });
@@ -443,10 +458,22 @@ function buildPlan_() {
 
   const folderCache = {};
   const plan = [];
+  const unmatchedList = [];
   let unmatched = 0;
   files.forEach(({ file, folder }) => {
     const rule = rules.find((r) => matches_(r, file));
-    if (!rule) { unmatched++; return; }
+    if (!rule) {
+      unmatched++;
+      if (unmatchedList.length < MAX_UNMATCHED_LIST) {
+        unmatchedList.push({
+          name: file.getName(),
+          mime: describeMime_(file.getMimeType()),
+          fromName: folder.getName(),
+          url: file.getUrl(),
+        });
+      }
+      return;
+    }
 
     // すでに移動先フォルダにあるファイルは候補にしない
     const dest = resolveFolderPath_(settings.destRoot, rule.dest, false, folderCache);
@@ -463,7 +490,7 @@ function buildPlan_() {
     });
   });
 
-  return { plan: plan, unmatched: unmatched, scanned: files.length, truncated: truncated };
+  return { plan: plan, unmatched: unmatched, unmatchedList: unmatchedList, scanned: files.length, truncated: truncated };
 }
 
 /** ファイルを移動して、結果をログに書く */
@@ -610,6 +637,16 @@ function readPreview_() {
       url: String(r[PV.URL - 1]),
     }))
     .filter((p) => p.name);
+}
+
+/** 「ルール外」シートの中身（どのルールにも当てはまらなかったファイル） */
+function readUnmatched_() {
+  const sheet = getSs_().getSheetByName(SHEET.UNMATCHED);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, UM_HEADERS.length).getValues();
+  return data
+    .map((r) => ({ name: String(r[0]), type: String(r[1]), from: String(r[2]), url: String(r[3]) }))
+    .filter((u) => u.name);
 }
 
 /** 「ログ」シートの新しい順 limit 件 */

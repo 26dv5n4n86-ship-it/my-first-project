@@ -96,6 +96,12 @@
       </span>
     </div>
     <div class="card" id="list"><div class="empty">「プレビューを作る」を押すと、<br>移動の候補がここに出ます。</div></div>
+
+    <div id="unmatched-box" class="hidden">
+      <div class="sub" style="margin:16px 0 4px" id="unmatched-label"></div>
+      <div class="sub" style="margin:0 0 8px">これらは移動しません。整理したいものがあれば、ルールを足してからもう一度プレビューを作ってください。</div>
+      <div class="card" id="unmatched"></div>
+    </div>
   </section>
 
   <!-- 記録・元に戻す -->
@@ -200,6 +206,16 @@
       }).join('');
     }
     $('toolbar').classList.toggle('hidden', todo.length === 0);
+
+    // どのルールにも当てはまらなかったファイル
+    const um = state.unmatched || [];
+    $('unmatched-box').classList.toggle('hidden', um.length === 0);
+    $('unmatched-label').textContent = 'ルールに当てはまらなかったファイル（' + um.length + '件）';
+    $('unmatched').innerHTML = um.map((u) =>
+      '<div class="item"><div class="body">' +
+        '<div class="name">' + (u.url ? '<a href="' + esc(u.url) + '" target="_blank" rel="noopener">' + esc(u.name) + '</a>' : esc(u.name)) + '</div>' +
+        '<div class="meta">' + esc(u.from) + (u.type ? ' ・ ' + esc(u.type) : '') + '</div>' +
+      '</div></div>').join('');
     $('count-label').textContent = '候補 ' + todo.length + '件';
     updateMoveButton();
 
