@@ -156,6 +156,7 @@ body.nu-on{background:#F2FAFA;color:#17323A;color-scheme:light}
 .nu .ci{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0;margin-top:14px}
 .nu .ci svg{height:42px;width:auto}
 .nu .nc h3{margin:0;font-size:14px;font-weight:800;line-height:1.35;min-height:38px;display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere}
+.nu .nc .mk{margin:4px 0 0;font-size:12px;font-weight:700;color:var(--sub);line-height:1.3;overflow-wrap:anywhere}
 .nu .ml{margin:0;display:flex;align-items:baseline;gap:4px;justify-content:center}
 .nu .ml b{font-size:22px;font-weight:800;color:var(--sea);font-variant-numeric:tabular-nums}
 .nu .ml span{font-size:12px;font-weight:700;color:var(--sub)}
@@ -507,7 +508,7 @@ function renderZ(){const g=$('#nuGrid');g.replaceChildren();
  list.slice(0,lim).forEach(r=>{const c=el('button','nc'+(isOk(r)?'':' warn'));c.type='button';
   if(r.region)c.append(el('span','tag l',r.region));
   const s=st(r);c.append(el('span','tag r '+(s==='公式確認済'?'t-ok':s==='容量要確認'?'t-cap':'t-req'),s==='公式確認済'?'確認済':s==='容量要確認'?'容量？':'要確認'));
-  c.append(ci(r),el('h3',0,r.name||''));
+  c.append(ci(r));if(r.maker)c.append(el('p','mk',r.maker));c.append(el('h3',0,r.name||''));
   if(r.ml){const p=el('p','ml');p.append(el('b',0,String(r.ml)),el('span',0,'ml'+(r.pack?'・'+r.pack:'')));c.append(p)}
   else c.append(el('p','ml w',(r.pack||'容器？')+'・容量をしらべ中'));
   c.onclick=()=>openDetail(r);g.append(c)});
