@@ -1,0 +1,292 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>自販機飲料データベース</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=DotGothic16&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+/* Layout: 夜道の自販機。濃紺の地にガラスの商品見本が並び、冷はシアン・温はピンクで光る（単一ダークテーマ） */
+:root{
+ --bg:#0a0f24;--bg2:#121a3a;--fg:#e8ecff;--mu:#8c96c4;
+ --glass:rgba(255,255,255,.055);--glass2:rgba(255,255,255,.09);--bd:rgba(140,160,255,.22);
+ --cy:#3ee8ff;--pk:#ff4fa8;--ok:#5cf2b0;--wn:#ffc35c;
+ --f-disp:"Dela Gothic One","Hiragino Sans","Noto Sans JP",sans-serif;
+ --f-body:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+ --f-led:"DotGothic16","Hiragino Sans",monospace;
+ color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;color:var(--fg);font:15px/1.6 var(--f-body);
+ background:radial-gradient(900px 500px at 85% -10%,rgba(255,79,168,.16),transparent 60%),radial-gradient(800px 500px at 0% 10%,rgba(62,232,255,.13),transparent 60%),var(--bg);background-attachment:fixed}
+main{max-width:1160px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+
+header{display:flex;flex-direction:column;gap:6px}
+.eyebrow{font:13px var(--f-led);letter-spacing:.18em;color:var(--cy);text-shadow:0 0 8px rgba(62,232,255,.7)}
+h1{font:clamp(26px,5vw,42px)/1.2 var(--f-disp);margin:0;letter-spacing:.02em;text-wrap:balance;
+ color:#fff;text-shadow:0 0 6px rgba(255,79,168,.9),0 0 22px rgba(255,79,168,.55),0 0 48px rgba(255,79,168,.3)}
+h2{font:20px/1.3 var(--f-disp);margin:0;letter-spacing:.02em;text-wrap:balance}
+.sub{color:var(--mu);font-size:13px;margin:0;max-width:65ch}
+
+/* 切替タブ：自販機の選択ボタン風 */
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{font:14px var(--f-led);letter-spacing:.08em;padding:8px 18px;border-radius:10px;background:rgba(0,0,0,.3);border:1px solid var(--bd);color:var(--mu)}
+.tab[aria-pressed="true"]{color:#fff;border-color:var(--pk);box-shadow:0 0 0 1px var(--pk),0 0 16px rgba(255,79,168,.5);text-shadow:0 0 8px rgba(255,79,168,.8)}
+
+.panel{background:var(--glass);border:1px solid var(--bd);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.bar{display:flex;flex-wrap:wrap;gap:8px}
+input,select,button,textarea{font:inherit;color:var(--fg);background:rgba(10,15,36,.7);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;outline:none;transition:border-color .15s,box-shadow .15s}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{border-color:var(--cy);box-shadow:0 0 0 3px rgba(62,232,255,.25),0 0 14px rgba(62,232,255,.35)}
+select option{background:var(--bg2);color:var(--fg)}
+#q{flex:1 1 240px;min-width:0;padding-left:36px;background:rgba(10,15,36,.7) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%233ee8ff' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E") no-repeat 12px center}
+button{cursor:pointer}
+button:hover{border-color:var(--cy)}
+button.p{background:linear-gradient(135deg,var(--pk),#c03cff);border-color:transparent;color:#fff;font-weight:700;box-shadow:0 0 16px rgba(255,79,168,.45)}
+button.p:hover{box-shadow:0 0 24px rgba(255,79,168,.7)}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:5px 14px;border-radius:99px;background:transparent;border:1px solid var(--bd);color:var(--mu)}
+.chip[aria-pressed="true"]{color:var(--bg);background:var(--cy);border-color:var(--cy);box-shadow:0 0 12px rgba(62,232,255,.6);font-weight:700}
+.mkchip{align-self:flex-start;font-size:13px;padding:5px 14px;border-radius:99px;border:1px solid var(--wn);color:var(--wn);background:rgba(255,195,92,.08)}
+.mkchip:hover{border-color:var(--wn);box-shadow:0 0 10px rgba(255,195,92,.4)}
+
+.count{display:flex;align-items:baseline;gap:8px;color:var(--mu);font-size:13px}
+#cnt{font:15px var(--f-led);color:var(--cy);letter-spacing:.08em;text-shadow:0 0 8px rgba(62,232,255,.6);font-variant-numeric:tabular-nums}
+.count{flex-wrap:wrap}
+#ts{font:12px var(--f-led);letter-spacing:.06em;color:var(--mu);font-variant-numeric:tabular-nums}
+#refresh{display:inline-flex;align-items:center;gap:6px}
+#refresh svg{width:15px;height:15px;color:var(--cy)}
+#refresh[aria-busy="true"] svg{animation:spin 1s linear infinite}
+#refresh:disabled{opacity:.6;cursor:default}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#refresh[aria-busy="true"] svg{animation:none}}
+#msg,#omsg{color:var(--mu);padding:8px 0}#msg:empty,#omsg:empty{display:none}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.c{position:relative;background:linear-gradient(180deg,var(--glass2),var(--glass));border:1px solid var(--bd);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0;transition:transform .2s,border-color .2s,box-shadow .2s}
+.c:hover{transform:translateY(-3px);border-color:var(--ic);box-shadow:0 0 0 1px var(--ic),0 8px 30px -8px var(--ic)}
+.c{--glow:var(--cy);--ic:var(--cy)}.c.hot{--glow:var(--pk)}
+.im{height:84px;display:flex;align-items:center;justify-content:center;position:relative;
+ background:radial-gradient(110px 64px at 50% 62%,color-mix(in srgb,var(--ic) 22%,transparent),transparent 70%),rgba(0,0,0,.25);border-bottom:1px solid var(--bd)}
+.im svg{height:60px;width:auto;color:var(--ic);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--ic) 80%,transparent))}
+.chip[data-c]::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ic);box-shadow:0 0 6px var(--ic);margin-right:6px;vertical-align:1px}
+.lamps{position:absolute;top:8px;left:8px;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.lamp{font:11px var(--f-led);letter-spacing:.06em;padding:1px 8px;border-radius:4px;color:var(--lc);border:1px solid var(--lc);text-shadow:0 0 6px var(--lc);background:rgba(0,0,0,.35)}
+.lamp.c{--lc:var(--cy)}.lamp.h{--lc:var(--pk)}
+.b{padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px;flex:1;align-items:flex-start;min-width:0}
+.mk{font-size:12px;color:var(--mu);letter-spacing:.04em}
+.nm{font-weight:700;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+.tg{display:flex;flex-wrap:wrap;gap:4px;font-size:12px}
+.tg span{border:1px solid var(--bd);border-radius:99px;padding:1px 9px;color:var(--fg);background:rgba(0,0,0,.2)}
+.tg span.rg{border-color:var(--wn);color:var(--wn)}
+.st{font-size:12px;color:var(--wn);display:inline-flex;align-items:center;gap:6px}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.st.ok{color:var(--ok)}
+.nt{font-size:12px;color:var(--mu);overflow-wrap:anywhere}
+.b button{margin-top:auto;font-size:12px;padding:4px 14px;border-radius:99px;background:transparent}
+
+/* 沖縄の運営体制 */
+.ops{display:flex;flex-direction:column;gap:22px}
+.sec{display:flex;flex-direction:column;gap:12px}
+.sech{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sech .n{font:13px var(--f-led);color:var(--cy);letter-spacing:.08em;text-shadow:0 0 8px rgba(62,232,255,.6)}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.tr{background:var(--glass);border:1px solid var(--bd);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.tr h3{font-size:15px;margin:0;color:var(--wn);line-height:1.4;text-wrap:balance}
+.tr p{margin:0;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.src{font-size:11px;color:var(--mu)}
+.ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.op{background:linear-gradient(180deg,var(--glass2),var(--glass));border:1px solid var(--bd);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.op .g{font:17px/1.35 var(--f-disp);letter-spacing:.02em;overflow-wrap:anywhere}
+.op .lc{font-size:12px;color:var(--mu);overflow-wrap:anywhere}
+.op p{margin:0;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12px;margin:0}
+.kv dt{color:var(--mu)}.kv dd{margin:0;overflow-wrap:anywhere}
+.kv dd.y{color:var(--wn)}
+.op .ft2{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:4px;border-top:1px dashed var(--bd)}
+.op .cn{font:13px var(--f-led);color:var(--cy);font-variant-numeric:tabular-nums}
+.op button{font-size:12px;padding:4px 14px;border-radius:99px;background:transparent}
+
+dialog{border:1px solid var(--bd);border-radius:18px;background:var(--bg2);color:var(--fg);width:min(460px,92vw);padding:20px;box-shadow:0 0 40px rgba(62,232,255,.15)}
+dialog::backdrop{background:rgba(5,8,20,.7);backdrop-filter:blur(4px)}
+dialog label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu);margin-top:10px}
+dialog input,dialog select,dialog textarea{width:100%}
+.ft{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#err{color:var(--wn);font-size:13px;margin-top:8px}
+@media (max-width:480px){.grid{grid-template-columns:1fr 1fr;gap:10px}.im{height:78px;align-items:flex-end;justify-content:flex-end;padding:0 16px 6px 0}.im svg{height:46px}.lamps{top:6px;left:6px}.lamp{font-size:10px;padding:0 6px}.b{padding:10px}.nm{font-size:14px}.ogrid,.tgrid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.c:hover{transform:none}}
+</style>
+<main>
+<header>
+ <div class="eyebrow">VENDING DRINK INDEX</div>
+ <h1>自販機飲料データベース</h1>
+ <p class="sub">日本国内の自動販売機で扱われる飲料（〜650ml）。確認状況が「要確認」の行は、公式サイトで裏取りしてください。</p>
+</header>
+<nav class="tabs" aria-label="表示の切り替え">
+ <button class="tab" id="t-products" type="button" aria-pressed="true">商品一覧</button>
+ <button class="tab" id="t-okinawa" type="button" aria-pressed="false">沖縄の運営体制</button>
+</nav>
+
+<div id="v-products" style="display:contents">
+<section class="panel">
+ <div class="bar">
+  <input id="q" type="search" placeholder="商品名・メーカーで検索" aria-label="商品名・メーカーで検索">
+  <select id="fm" aria-label="メーカー"></select><select id="fp" aria-label="容器"></select><select id="fr" aria-label="地域"></select><select id="fs" aria-label="確認状況"></select>
+  <select id="fc" aria-label="カテゴリ" hidden></select>
+  <button id="refresh" type="button" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg><span id="refreshL">更新</span></button><button id="add" class="p">＋追加</button><button id="csv">CSV出力</button>
+ </div>
+ <button id="mkchip" class="mkchip" type="button" hidden></button>
+ <div class="chips" id="chips"></div>
+</section>
+<div class="count"><span id="cnt"></span><span id="ts" aria-live="polite"></span></div>
+<div id="msg">読み込み中…</div>
+<div class="grid" id="g"></div>
+</div>
+
+<div id="v-okinawa" class="ops" hidden>
+ <p class="sub" id="oasof">沖縄県内の自販機を運営している会社と、県内の売れ筋の傾向です。各社の「商品を見る」で、その会社の登録商品に絞り込めます。</p>
+ <div id="omsg">読み込み中…</div>
+ <section class="sec" id="trsec" hidden>
+  <div class="sech"><h2>沖縄の自販機の特徴</h2></div>
+  <div class="tgrid" id="tg"></div>
+ </section>
+ <div id="og" class="ops"></div>
+</div>
+
+<dialog id="dg"><div>
+<label>メーカー<input id="f_maker"></label><label>限定地域（地域限定品のみ・例：沖縄）<input id="f_region"></label><label>商品名<input id="f_name"></label>
+<label>カテゴリ<select id="f_cat"></select></label><label>容器<select id="f_pack"></select></label>
+<label>容量（ml・不明なら空欄）<input id="f_ml" type="number" min="1" max="650"></label>
+<label>提供温度<select id="f_temp"></select></label><label>確認状況<select id="f_st"></select></label>
+<label>メモ<textarea id="f_note" rows="2"></textarea></label>
+<div id="err"></div>
+<div class="ft"><button id="del">削除</button><button id="cancel">閉じる</button><button id="save" class="p">保存</button></div>
+</div></dialog></main>
+<script>
+const $=s=>document.querySelector(s);
+const CATS=['炭酸','茶','コーヒー','紅茶','スポーツ・機能','水','ジュース','その他'];
+const PACKS=['PET','缶','ボトル缶','紙パック','瓶'];
+const STS=['公式確認済','容量要確認','要確認'];
+const CC={'炭酸':'#3ee8ff','茶':'#5cf2b0','コーヒー':'#e8ad72','紅茶':'#ff8f6b','スポーツ・機能':'#6ea8ff','水':'#b4f4ff','ジュース':'#ffd25c','その他':'#ff6fb8'};
+function icon(r){const L='<path fill="currentColor" stroke="none" opacity=".22" d="';let s='';
+ switch(r.pack){
+  case 'PET':s='<rect x="19" y="4" width="10" height="6" rx="1.5"/><path d="M20 10v5c0 3-7 5-7 12v37c0 2.5 2 4 4 4h14c2 0 4-1.5 4-4V27c0-7-7-9-7-12v-5"/><path d="M13 38h22M13 52h22"/>'+L+'M15 31h18v33c0 1-1 2-2 2H17c-1 0-2-1-2-2z"/>';break;
+  case '缶':s='<rect x="12" y="16" width="24" height="52" rx="4"/><path d="M12 22h24M12 62h24"/><rect x="20" y="11" width="8" height="3" rx="1.5"/>'+L+'M14 30h20v30H14z"/>';break;
+  case 'ボトル缶':s='<rect x="19" y="3" width="10" height="8" rx="1.5"/><path d="M20 11v6c0 4-6 6-6 13v34c0 2.5 2 4 4 4h12c2 0 4-1.5 4-4V30c0-7-6-9-6-13v-6M20 14h8"/>'+L+'M16 36h16v28c0 1-1 2-2 2H18c-1 0-2-1-2-2z"/>';break;
+  case '紙パック':s='<rect x="18" y="7" width="12" height="5" rx="1"/><path d="M14 25l5-13h10l5 13M19 12l5 13 5-13"/><rect x="14" y="25" width="20" height="43" rx="1.5"/>'+L+'M16 38h16v28H16z"/>';break;
+  case '瓶':s='<rect x="19" y="14" width="10" height="6" rx="1"/><path d="M20 20v5c0 3-5 4-5 9v30c0 2.5 2 4 4 4h10c2 0 4-1.5 4-4V34c0-5-5-6-5-9v-5"/>'+L+'M17 38h14v26c0 1-1 2-2 2H19c-1 0-2-1-2-2z"/>';break;
+  default:s='<path d="M13 18h22l-3 50H16z"/><path d="M26 18l5-10h5"/>'+L+'M15.5 34h17l-2 32h-13z"/>';
+ }
+ if(r.cat==='炭酸')s+='<g fill="currentColor" stroke="none" opacity=".85"><circle cx="20" cy="56" r="1.6"/><circle cx="27" cy="48" r="1.3"/><circle cx="22" cy="42" r="1"/><circle cx="28" cy="59" r="1"/></g>';
+ if(r.temp==='温')s+='<path d="M41 32c-3-3 3-5 0-8s3-5 0-8" stroke="#ff4fa8"/>';
+ return '<svg viewBox="0 0 48 72" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+s+'</svg>'}
+let rows=[],col=null,edit=null,db=null,ops=[],trends=[],opsOn=false,opsLoaded=false,view='products',mkSet=null;
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function opts(s,list,first){s.replaceChildren();if(first){const o=el('option',0,first);o.value='';s.append(o)}list.forEach(v=>{const o=el('option',0,v);o.value=v;s.append(o)})}
+function chips(){const w=$('#chips');w.replaceChildren();['',...CATS].forEach(v=>{const b=el('button','chip',v||'すべて');b.type='button';if(v){b.dataset.c='1';b.style.setProperty('--ic',CC[v])}b.setAttribute('aria-pressed',String($('#fc').value===v));b.onclick=()=>{$('#fc').value=v;chips();render()};w.append(b)})}
+function render(){
+ const q=$('#q').value.trim().toLowerCase(),m=$('#fm').value,c=$('#fc').value,p=$('#fp').value,rg=$('#fr').value,st=$('#fs').value;
+ const mk=mkSet?new Set(mkSet.makers):null;
+ const list=rows.filter(r=>(!mk||mk.has(r.maker))&&(!m||r.maker===m)&&(!c||r.cat===c)&&(!p||r.pack===p)&&(!rg||r.region===rg)&&(!st||(r.status||'要確認')===st)&&(!q||((r.name||'')+' '+(r.maker||'')).toLowerCase().includes(q)))
+  .sort((a,b)=>(a.maker||'').localeCompare(b.maker||'','ja')||(a.name||'').localeCompare(b.name||'','ja'));
+ $('#cnt').textContent=list.length+' / '+rows.length+' 件';
+ $('#mkchip').hidden=!mkSet;if(mkSet)$('#mkchip').textContent='運営：'+mkSet.label+'　×';
+ const g=$('#g');g.replaceChildren();
+ list.forEach(r=>{const k=el('div','c'+(r.temp==='温'?' hot':'')),im=el('div','im');
+  im.innerHTML=icon(r);k.style.setProperty('--ic',CC[r.cat]||CC['その他']);
+  if(r.temp){const ls=el('div','lamps');if(r.temp.includes('冷'))ls.append(el('div','lamp c','つめた〜い'));if(r.temp.includes('温'))ls.append(el('div','lamp h','あったか〜い'));im.append(ls)}
+  const b=el('div','b');b.append(el('div','mk',r.maker||''),el('div','nm',r.name||''));
+  const t=el('div','tg');if(r.region)t.append(el('span','rg',r.region+'限定'));[r.cat,r.pack,r.ml?r.ml+'ml':'容量未確認'].forEach(v=>v&&t.append(el('span',0,v)));
+  b.append(t,el('div','st'+(r.status==='公式確認済'?' ok':''),r.status||'要確認'));
+  if(r.note)b.append(el('div','nt',r.note));
+  const eb=el('button',0,'編集');eb.onclick=()=>openDlg(r);b.append(eb);
+  k.append(im,b);g.append(k)});
+}
+function renderOps(){
+ const tg=$('#tg');tg.replaceChildren();
+ trends.slice().sort((a,b)=>(a.order||0)-(b.order||0)).forEach(t=>{const d=el('article','tr');d.append(el('h3',0,t.title||''),el('p',0,t.body||''));if(t.src)d.append(el('div','src','出典：'+t.src));tg.append(d)});
+ $('#trsec').hidden=!trends.length;
+ const og=$('#og');og.replaceChildren();
+ const groups=[];ops.slice().sort((a,b)=>(a.order||0)-(b.order||0)).forEach(o=>{let gr=groups.find(x=>x.k===o.kubun);if(!gr){gr={k:o.kubun,list:[]};groups.push(gr)}gr.list.push(o)});
+ groups.forEach(gr=>{const s=el('section','sec'),h=el('div','sech');h.append(el('h2',0,gr.k||'その他'),el('span','n',gr.list.length+'グループ'));
+  const grid=el('div','ogrid');
+  gr.list.forEach(o=>{const d=el('article','op');d.append(el('div','g',o.group||''));if(o.local)d.append(el('div','lc',o.local));if(o.ops)d.append(el('p',0,o.ops));
+   const kv=el('dl','kv');kv.append(el('dt',0,'自販機アプリ'),el('dd',0,o.app||'—'),el('dt',0,'沖縄限定品'),el('dd',(o.limited||'').startsWith('あり')?'y':0,o.limited||'—'));d.append(kv);
+   if(o.src)d.append(el('div','src','出典：'+o.src));
+   const mks=Array.isArray(o.makers)?o.makers:[];const hit=rows.filter(r=>mks.includes(r.maker));
+   const f=el('div','ft2');f.append(el('span','cn','登録 '+hit.length+'件・沖縄限定 '+hit.filter(r=>r.region==='沖縄').length+'件'));
+   if(hit.length){const bt=el('button',0,'商品を見る');bt.type='button';bt.onclick=()=>{mkSet={label:o.group,makers:mks};$('#fm').value='';location.hash='products';setView('products');render();window.scrollTo(0,0)};f.append(bt)}
+   d.append(f);grid.append(d)});
+  s.append(h,grid);og.append(s)});
+ const asof=(ops[0]&&ops[0].asof)||'';
+ if(opsLoaded||$('#omsg').textContent==='読み込み中…')$('#omsg').textContent=!opsLoaded?'読み込み中…':(ops.length||trends.length?'':'まだ運営体制のデータがありません。');
+ if(asof)$('#oasof').textContent=asof+'時点で沖縄県内の自販機を運営している会社と、県内の売れ筋の傾向です。各社の「商品を見る」で、その会社の登録商品に絞り込めます。';
+}
+const docsOf=s=>s.docs.map(d=>Object.assign({id:d.id},d.data()));
+function applyOps(s){opsLoaded=true;ops=docsOf(s);renderOps()}
+function applyTrends(s){trends=docsOf(s);renderOps()}
+function applyProducts(s){rows=docsOf(s);
+ const cur=$('#fm').value,mk=[...new Set(rows.map(r=>r.maker).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));
+ opts($('#fm'),mk,'全メーカー');$('#fm').value=mk.includes(cur)?cur:'';
+ const cr=$('#fr').value,rgs=[...new Set(rows.map(r=>r.region).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));opts($('#fr'),rgs,'全地域');$('#fr').value=rgs.includes(cr)?cr:'';
+ $('#msg').textContent=rows.length?'':'まだデータがありません。「＋追加」から登録できます。';render();if(opsOn)renderOps()}
+function stamp(s){if(s&&s.metadata&&s.metadata.fromCache)return;const d=new Date(),p=n=>String(n).padStart(2,'0');
+ $('#ts').textContent='最終更新 '+(d.getMonth()+1)+'/'+d.getDate()+' '+p(d.getHours())+':'+p(d.getMinutes())}
+async function refresh(){if(!col)return;const b=$('#refresh');b.disabled=true;b.setAttribute('aria-busy','true');$('#refreshL').textContent='更新中…';
+ try{const [p,o,tr]=await Promise.all([col.get(),opsOn?db.collection('operators').get():null,opsOn?db.collection('trends').get():null]);
+  applyProducts(p);if(o)applyOps(o);if(tr)applyTrends(tr);stamp()}
+ catch(e){$('#msg').textContent='更新できませんでした。通信状態を確認して、もう一度「更新」を押してください。'+((e&&e.code)?'（'+e.code+'）':'')}
+ finally{b.disabled=false;b.setAttribute('aria-busy','false');$('#refreshL').textContent='更新'}}
+function loadOps(){if(opsOn||!db)return;opsOn=true;
+ const t=setTimeout(()=>{if(!ops.length)$('#omsg').textContent='運営体制のデータを読み込めませんでした。ページを開き直してください。'},10000);
+ db.collection('operators').onSnapshot(s=>{clearTimeout(t);applyOps(s)},e=>{clearTimeout(t);$('#omsg').textContent='読み込みエラー：'+((e&&e.code)||'')});
+ db.collection('trends').onSnapshot(applyTrends,()=>{});
+}
+function setView(v){const ok=v==='okinawa';view=ok?'okinawa':'products';$('#v-products').hidden=ok;$('#v-products').style.display=ok?'none':'contents';$('#v-okinawa').hidden=!ok;
+ $('#t-products').setAttribute('aria-pressed',String(!ok));$('#t-okinawa').setAttribute('aria-pressed',String(ok));if(ok){loadOps();renderOps()}}
+$('#t-products').onclick=()=>{location.hash='products';setView('products')};
+$('#t-okinawa').onclick=()=>{location.hash='okinawa';setView('okinawa')};
+window.addEventListener('hashchange',()=>setView(location.hash.slice(1)));
+$('#mkchip').onclick=()=>{mkSet=null;render()};
+function openDlg(r){edit=r||null;const d=r||{};
+ $('#f_maker').value=d.maker||'';$('#f_region').value=d.region||'';$('#f_name').value=d.name||'';$('#f_cat').value=d.cat||CATS[0];$('#f_pack').value=d.pack||PACKS[0];
+ $('#f_ml').value=d.ml||'';$('#f_temp').value=d.temp||'冷';$('#f_st').value=d.status||'要確認';$('#f_note').value=d.note||'';
+ $('#del').hidden=!r;$('#del').textContent='削除';$('#err').textContent='';$('#dg').showModal()}
+$('#save').onclick=async()=>{
+ const name=$('#f_name').value.trim();if(!name){$('#err').textContent='商品名を入力してください';return}
+ const ml=parseInt($('#f_ml').value,10);
+ const d={maker:$('#f_maker').value.trim(),region:$('#f_region').value.trim(),name,cat:$('#f_cat').value,pack:$('#f_pack').value,ml:ml>0?ml:null,temp:$('#f_temp').value,status:$('#f_st').value,note:$('#f_note').value.trim()};
+ try{if(edit)await col.doc(edit.id).set(d);else await col.add(d);
+  $('#dg').close()}catch(e){$('#err').textContent='保存できませんでした：'+((e&&(e.message||e.code))||'')}};
+$('#del').onclick=async()=>{if($('#del').textContent==='削除'){$('#del').textContent='本当に削除';return}
+ try{await col.doc(edit.id).delete();$('#dg').close()}catch(e){$('#err').textContent='削除できませんでした'}};
+$('#cancel').onclick=()=>$('#dg').close();
+$('#add').onclick=()=>openDlg();
+$('#csv').onclick=async()=>{
+ const dl=await claude.use('downloads');if(!dl)return;
+ const H=['maker','region','name','cat','pack','ml','temp','status','note'];
+ const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+ const s='﻿'+[H.join(',')].concat(rows.map(r=>H.map(k=>esc(r[k])).join(','))).join('\r\n');
+ try{await dl.save({filename:'vending-beverages.csv',data:s})}catch(e){}};
+(async()=>{
+ opts($('#fc'),CATS,'全カテゴリ');opts($('#fp'),PACKS,'全容器');opts($('#fm'),[],'全メーカー');opts($('#fr'),[],'全地域');opts($('#fs'),STS,'全確認状況');
+ opts($('#f_cat'),CATS);opts($('#f_pack'),PACKS);opts($('#f_temp'),['冷','温','冷・温']);opts($('#f_st'),STS);
+ chips();
+ ['q','fc','fp','fr','fs'].forEach(i=>$('#'+i).addEventListener('input',render));
+ $('#fm').addEventListener('input',()=>{mkSet=null;render()});
+ $('#add').hidden=true;$('#csv').hidden=true;
+ setView(location.hash.slice(1));
+ const t=setTimeout(()=>{$('#msg').textContent='データを読み込めませんでした。ログイン状態を確認してください。'},10000);
+ try{
+  db=window.claude?await claude.use('db'):null;
+  if(!db){clearTimeout(t);$('#msg').textContent='データ保存機能が利用できません。ログイン状態を確認してください。';$('#omsg').textContent='データ保存機能が利用できません。ログイン状態を確認してください。';return}
+  if(await claude.use('downloads'))$('#csv').hidden=false;
+  col=db.collection('products');$('#add').hidden=false;$('#refresh').hidden=false;$('#refresh').onclick=refresh;
+  if(view==='okinawa')loadOps();
+  col.onSnapshot(s=>{clearTimeout(t);applyProducts(s);stamp(s)},
+   e=>{clearTimeout(t);$('#msg').textContent='読み込みエラー：'+((e&&e.code)||'')});
+ }catch(e){clearTimeout(t);$('#msg').textContent='読み込みエラーが発生しました。'}
+})();
+</script>
+
+</body></html>
